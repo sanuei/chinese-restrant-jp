@@ -8,6 +8,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import MobileTabBar from "@/components/MobileTabBar";
 import { isAdminEmail } from "@/lib/admin-auth";
+import { GoogleTagManager } from "@/components/GoogleTagManager";
 
 type Props = {
   children: React.ReactNode;
@@ -70,6 +71,7 @@ export default async function LocaleLayout({ children, params }: Props) {
 
   return (
     <NextIntlClientProvider messages={messages}>
+      <GoogleTagManager />
       <div className="obsidian-site min-h-screen">
         <Navbar locale={locale} user={user} />
         <main className="min-h-screen">{children}</main>
