@@ -1,5 +1,6 @@
 name = "gachi-chukanavi"
-main = ".open-next/worker.js"
+# 入口是 worker.ts：包一层 .open-next/worker.js，给未登录访客的页面加边缘缓存（防止 CPU 超出免费套餐 10ms 上限）
+main = "worker.ts"
 compatibility_date = "2024-12-18"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
