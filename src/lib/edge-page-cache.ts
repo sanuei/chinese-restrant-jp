@@ -13,8 +13,9 @@
  *  - Next 客户端跳转的 RSC 请求 → 不缓存（同一 URL 返回的是 RSC 数据，不是 HTML）
  */
 
-/** 边缘缓存时间（秒）。数据一天才更新几次，首页的轮换是按小时的 */
-export const EDGE_PAGE_CACHE_TTL_SECONDS = 600;
+/** 边缘缓存时间（秒）。数据一天才更新几次，首页的轮换也是按小时的。
+ *  2026-12-06 上线时是 600 秒：监控每 5 分钟访问一次，一半请求赶上过期，未命中时仍会 CPU 超限，所以改成 1 小时 */
+export const EDGE_PAGE_CACHE_TTL_SECONDS = 3600;
 
 /** Auth.js v5 的 session cookie（HTTPS 下带 __Secure- 前缀，过大时会拆成 .0 .1） */
 const SESSION_COOKIE = "authjs.session-token";
