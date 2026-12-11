@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, RefreshCw, Star, MapPin } from "lucide-react";
 import FavoriteButton from "@/components/FavoriteButton";
 import { getHourlyRotationSeed, rotateRestaurantsByTier } from "@/lib/restaurant-rotation";
+import { cachedData } from "@/lib/data-cache";
 import {
   getRating,
   getRestaurantName,
@@ -14,6 +15,7 @@ import {
   normalizeCuisineType,
   normalizePriceLevel,
   getStationLabel,
+  FIRST_PHOTO_SQL,
   parsePhotoReferences,
   photoSrc,
   type RestaurantRow,
@@ -31,9 +33,19 @@ type Props = {
   rotationSeed?: number | null;
 };
 
+// 卡片只显示第一张图，photos 只取首个引用（见 FIRST_PHOTO_SQL）
 const CARD_COLUMNS = `id, name_zh, name_ja, name_original, address, city, ward, price_level,
   cuisine_type, authenticity, raw_rating, trusted_rating, raw_review_count, trusted_review_count,
-  ai_summary_zh, ai_summary_ja, photos, nearest_station, nearest_station_zh, station_distance_m`;
+  ai_summary_zh, ai_summary_ja, nearest_station, nearest_station_zh, station_distance_m,
+  ${FIRST_PHOTO_SQL}`;
+
+const LIST_FILTER = `is_active = 1 AND authenticity = 'authentic'
+  AND COALESCE(business_status, 'OPERATIONAL') != 'CLOSED_PERMANENTLY'`;
+
+// 列表内容对所有访客都一样，10 分钟内复用同一份结果
+const LIST_CACHE_TTL_SECONDS = 600;
+
+type RankedId = { id: string; cuisine_type: string | null };
 
 function buildTopHref(locale: string, page: number, seed: number | null | undefined): string {
   const params = new URLSearchParams();
@@ -67,16 +79,18 @@ export default async function TopRestaurants({
 
   try {
     if (sortMode === "top") {
-      // 拉取所有在架正宗餐厅（仅取卡片展示列），按高分梯队每小时轮换 + 菜系打散，
-      // 保证第一页始终都是高口碑尖子生，同时不再永远固定展示那几家店
-      const { results = [] } = await db.prepare(
-        `SELECT ${CARD_COLUMNS} FROM restaurants
-         WHERE is_active = 1 AND authenticity = 'authentic'
-           AND COALESCE(business_status, 'OPERATIONAL') != 'CLOSED_PERMANENTLY'
-         ORDER BY trusted_rating DESC, raw_review_count DESC`
-      ).all<RestaurantRow>();
+      // 第一步：只取 id + 菜系做轮换（原先这里把 228 家的整行卡片数据全拉出来，再只用其中 9 家）。
+      // 按高分梯队每小时轮换 + 菜系打散，保证第一页始终都是高口碑尖子生，同时不再永远固定展示那几家店
+      const ranked = await cachedData("top:ranked-ids", LIST_CACHE_TTL_SECONDS, async () => {
+        const { results = [] } = await db.prepare(
+          `SELECT id, cuisine_type FROM restaurants
+           WHERE ${LIST_FILTER}
+           ORDER BY trusted_rating DESC, raw_review_count DESC`
+        ).all<RankedId>();
+        return results || [];
+      });
 
-      const rotated = rotateRestaurantsByTier(results || [], effectiveSeed!, {
+      const rotated = rotateRestaurantsByTier(ranked, effectiveSeed!, {
         tierSize: 36,
         diversifyCuisine: true,
       });
@@ -87,27 +101,48 @@ export default async function TopRestaurants({
       }
 
       const offset = paginated ? (currentPage - 1) * limit : 0;
-      restaurants = rotated.slice(offset, offset + limit);
+      const pageIds = rotated.slice(offset, offset + limit).map((row) => row.id);
+
+      // 第二步：只为当前这一页的几家店取卡片数据，并保持轮换后的顺序
+      if (pageIds.length > 0) {
+        const cards = await cachedData(
+          `top:cards:${pageIds.join(",")}`,
+          LIST_CACHE_TTL_SECONDS,
+          async () => {
+            const placeholders = pageIds.map(() => "?").join(", ");
+            const { results = [] } = await db.prepare(
+              `SELECT ${CARD_COLUMNS} FROM restaurants WHERE id IN (${placeholders})`
+            ).bind(...pageIds).all<RestaurantRow>();
+            return results || [];
+          }
+        );
+        const byId = new Map(cards.map((row) => [row.id, row]));
+        restaurants = pageIds
+          .map((id) => byId.get(id))
+          .filter((row): row is RestaurantRow => Boolean(row));
+      }
     } else {
       if (paginated) {
-        const total = await db.prepare(
-          `SELECT COUNT(*) AS count
-           FROM restaurants
-           WHERE is_active = 1 AND authenticity = 'authentic'
-             AND COALESCE(business_status, 'OPERATIONAL') != 'CLOSED_PERMANENTLY'`
-        ).first<{ count: number }>();
-        totalPages = Math.max(1, Math.ceil((total?.count || 0) / limit));
+        const total = await cachedData("new:count", LIST_CACHE_TTL_SECONDS, async () => {
+          const row = await db.prepare(
+            `SELECT COUNT(*) AS count FROM restaurants WHERE ${LIST_FILTER}`
+          ).first<{ count: number }>();
+          return row?.count || 0;
+        });
+        totalPages = Math.max(1, Math.ceil(total / limit));
         currentPage = Math.min(currentPage, totalPages);
       }
 
-      const { results = [] } = await db.prepare(
-        `SELECT ${CARD_COLUMNS} FROM restaurants
-         WHERE is_active = 1 AND authenticity = 'authentic'
-           AND COALESCE(business_status, 'OPERATIONAL') != 'CLOSED_PERMANENTLY'
-         ORDER BY last_synced_at DESC, updated_at DESC, trusted_rating DESC
-         LIMIT ? OFFSET ?`
-      ).bind(limit, paginated ? (currentPage - 1) * limit : 0).all<RestaurantRow>();
-      restaurants = results || [];
+      const offset = paginated ? (currentPage - 1) * limit : 0;
+      restaurants = await cachedData(`new:cards:${limit}:${offset}`, LIST_CACHE_TTL_SECONDS, async () => {
+        const { results = [] } = await db.prepare(
+          `SELECT ${CARD_COLUMNS} FROM restaurants
+           WHERE ${LIST_FILTER}
+           ORDER BY last_synced_at DESC, updated_at DESC, trusted_rating DESC
+           LIMIT ? OFFSET ?`
+        ).bind(limit, offset).all<RestaurantRow>();
+        return results || [];
+      });
     }
   } catch (error) {
     console.error("Database query error:", error);

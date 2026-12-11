@@ -52,6 +52,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       locale: isZh ? "zh_CN" : "ja_JP",
       alternateLocale: isZh ? "ja_JP" : "zh_CN",
       type: "website",
+      // 静态分享图（public/og/）。原先的 opengraph-image.tsx 每次请求都用 resvg 实时画图，CPU 开销很大
+      images: [{ url: `/og/${locale}.png`, width: 1200, height: 630, alt: "真味中华 / ガチ中華ナビ" }],
     },
   };
 }

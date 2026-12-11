@@ -23,6 +23,7 @@ import {
   normalizePriceLevel,
   parsePhotoReferences,
   photoSrc,
+  FIRST_PHOTO_SQL,
   type Authenticity,
   type CuisineType,
   type DishType,
@@ -184,6 +185,12 @@ export default async function RestaurantsPage({
         : `ORDER BY ${closedOrderPrefix}, trusted_rating DESC, raw_review_count DESC`;
 
   const displayLimit = 120;
+  // 只取卡片用到的列，photos 只取第一张。原先 SELECT * 每行带着 4KB 的 photos、
+  // 700B 的 opening_hours 等 48 列，120 行要在 Worker 里解析好几百 KB 的数据
+  const LIST_CARD_COLUMNS = `id, name_zh, name_ja, name_original, city, ward, price_level,
+    cuisine_type, dish_type, authenticity, business_status, raw_rating, trusted_rating,
+    raw_review_count, trusted_review_count, ai_summary_zh, ai_summary_ja,
+    nearest_station, nearest_station_zh, station_distance_m, ${FIRST_PHOTO_SQL}`;
   let restaurants: RestaurantRow[] = [];
   let totalCount = 0;
   try {
@@ -193,7 +200,7 @@ export default async function RestaurantsPage({
         .bind(...binds)
         .first<{ total: number }>(),
       db
-        .prepare(`SELECT * FROM restaurants ${whereSql} ${orderSql} LIMIT ${displayLimit}`)
+        .prepare(`SELECT ${LIST_CARD_COLUMNS} FROM restaurants ${whereSql} ${orderSql} LIMIT ${displayLimit}`)
         .bind(...binds)
         .all<RestaurantRow>(),
     ]);

@@ -1,14 +1,18 @@
 import { headers } from "next/headers";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { getCache, getDb } from "@/lib/cloudflare";
+import { getDb } from "@/lib/cloudflare";
+import { cachedData } from "@/lib/data-cache";
 import { getHourlyRotationSeed, rotateRestaurantsByTier } from "@/lib/restaurant-rotation";
-import type { RestaurantRow } from "@/lib/restaurant-types";
+import { FIRST_PHOTO_SQL, type RestaurantRow } from "@/lib/restaurant-types";
+import { incrementRestaurantView, isBotUserAgent, utcDay, VIEW_RECORDED_HEADER } from "@/lib/view-counter";
 
 /** 排行榜统计窗口：最近 7 天，让榜单能反映「最近在热」而不是历史总量 */
 const WINDOW_DAYS = 7;
-/** 榜单在 KV 里缓存 5 分钟，避免每次首页渲染都跑一次 GROUP BY */
-const CACHE_TTL_SECONDS = 300;
-const CACHE_KEY_PREFIX = "ranking:trending:authentic:v1";
+/** 榜单缓存 10 分钟，避免每次首页渲染都跑一次 GROUP BY。
+ *  2026-12-11 起从 KV 换成边缘 Cache API（data-cache.ts）：KV 免费额度每天只有 1000 次写入，
+ *  这一项原来每天要写 200 次左右 */
+const CACHE_TTL_SECONDS = 600;
+const CACHE_KEY_PREFIX = "ranking:trending:authentic:v2";
 
 /** 榜单卡片用到的字段，不用 SELECT *，少拉一半列 */
 export type TrendingRestaurant = Pick<
@@ -26,17 +30,9 @@ export type TrendingRestaurant = Pick<
   | "photos"
 > & { view_count: number };
 
+// 榜单卡片只显示第一张图，photos 只取首个引用（restaurant_views 没有 photos 列，不会歧义）
 const TRENDING_COLUMNS = `r.id, r.name_zh, r.name_ja, r.name_original, r.ward, r.city,
-  r.cuisine_type, r.authenticity, r.raw_rating, r.trusted_rating, r.photos`;
-
-// 爬虫不计入热度，否则榜单会被 Googlebot / 各种预览抓取带偏
-const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|headless|lighthouse|curl|wget|python-requests|okhttp|go-http/i;
-
-function utcDay(offsetDays = 0): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
-}
+  r.cuisine_type, r.authenticity, r.raw_rating, r.trusted_rating, ${FIRST_PHOTO_SQL}`;
 
 /**
  * 记录一次餐厅详情页浏览。
@@ -46,18 +42,13 @@ function utcDay(offsetDays = 0): string {
  */
 export async function recordRestaurantView(restaurantId: string): Promise<void> {
   try {
-    const ua = (await headers()).get("user-agent") || "";
-    if (!ua || BOT_UA.test(ua)) return;
+    const h = await headers();
+    // 边缘缓存层（worker.ts）已经记过这次浏览，不重复计数
+    if (h.get(VIEW_RECORDED_HEADER) === "1") return;
+    if (isBotUserAgent(h.get("user-agent"))) return;
 
     const db = await getDb();
-    const write = db
-      .prepare(
-        `INSERT INTO restaurant_views (restaurant_id, view_date, views)
-         VALUES (?, ?, 1)
-         ON CONFLICT(restaurant_id, view_date) DO UPDATE SET views = views + 1`
-      )
-      .bind(restaurantId, utcDay())
-      .run();
+    const write = incrementRestaurantView(db, restaurantId);
 
     const { ctx } = await getCloudflareContext();
     ctx.waitUntil(
@@ -119,34 +110,14 @@ async function queryTrending(limit: number): Promise<TrendingRestaurant[]> {
 }
 
 /**
- * 首页热度榜。KV 缓存 5 分钟 —— 榜单本来就不需要实时，
+ * 首页热度榜。缓存 10 分钟 —— 榜单本来就不需要实时，
  * 换掉每次渲染一次 GROUP BY 的开销（Workers 上 CPU 是硬约束）。
  */
 export async function getTrendingRestaurants(limit = 12): Promise<TrendingRestaurant[]> {
-  const cacheKey = `${CACHE_KEY_PREFIX}:${limit}`;
-
   try {
-    const cache = await getCache();
-    const cached = await cache.get(cacheKey);
-    if (cached) return JSON.parse(cached) as TrendingRestaurant[];
-  } catch (error) {
-    console.error("[views] ranking cache read failed:", error);
-  }
-
-  let rows: TrendingRestaurant[] = [];
-  try {
-    rows = await queryTrending(limit);
+    return await cachedData(`${CACHE_KEY_PREFIX}:${limit}`, CACHE_TTL_SECONDS, () => queryTrending(limit));
   } catch (error) {
     console.error("[views] ranking query failed:", error);
     return [];
   }
-
-  try {
-    const cache = await getCache();
-    await cache.put(cacheKey, JSON.stringify(rows), { expirationTtl: CACHE_TTL_SECONDS });
-  } catch (error) {
-    console.error("[views] ranking cache write failed:", error);
-  }
-
-  return rows;
 }

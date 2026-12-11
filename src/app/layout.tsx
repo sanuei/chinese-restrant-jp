@@ -70,6 +70,7 @@ export const metadata: Metadata = {
     locale: "zh_CN",
     alternateLocale: "ja_JP",
     type: "website",
+    images: [{ url: "/og/zh.png", width: 1200, height: 630, alt: "真味中华 / ガチ中華ナビ" }],
   },
   twitter: {
     card: "summary_large_image",

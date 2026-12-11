@@ -70,7 +70,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         siteName: "ガチ中華ナビ | 真味中华",
         locale: isZh ? "zh_CN" : "ja_JP",
         alternateLocale: isZh ? "ja_JP" : "zh_CN",
-        ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+        // 没有实拍照片时用站点的静态分享图
+        images: [ogImage ? { url: ogImage } : { url: `/og/${locale}.png`, width: 1200, height: 630 }],
       },
     };
   } catch {

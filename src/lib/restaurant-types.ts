@@ -184,6 +184,17 @@ export function photoSrc(ref: string, width = 800): string {
   return `/api/photo?ref=${encodeURIComponent(ref)}&w=${width}`;
 }
 
+/**
+ * 卡片只显示第一张图，但 photos 列平均 4KB+（约 10 个引用）。
+ * 在 SQL 里只取第一个引用，仍然返回 JSON 数组字符串，parsePhotoReferences 照常可用，
+ * 能把每次查询传回 Worker 的数据量和 JSON.parse 的 CPU 都降到约十分之一。
+ */
+export const FIRST_PHOTO_SQL = `CASE
+    WHEN json_valid(photos) AND json_type(photos) = 'array' AND json_array_length(photos) > 0
+      THEN json_array(json_extract(photos, '$[0]'))
+    ELSE '[]'
+  END AS photos`;
+
 export function parsePhotoReferences(photos: string | null | undefined): string[] {
   if (!photos) return [];
 
