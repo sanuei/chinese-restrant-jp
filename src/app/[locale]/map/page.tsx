@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
-import { getDb } from "@/lib/cloudflare";
-import RestaurantMap, { type MapRestaurant, type MapStationPreset } from "@/components/RestaurantMap";
+import { Suspense } from "react";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import RestaurantMapFromUrl, { type MapRestaurant, type MapStationPreset } from "@/components/RestaurantMapFromUrl";
 import {
   authenticityTypes,
   cuisineTypes,
@@ -16,53 +16,14 @@ import {
   normalizeDishType,
   normalizePriceLevel,
   parsePhotoReferences,
-  photoSrc,
-  type RestaurantRow,
+  isPermanentlyClosed,
 } from "@/lib/restaurant-types";
+import { getRestaurants, photoSrc } from "@/lib/site-data";
 import { getStationAreaLabel, matchesStationArea, stationAreas } from "@/lib/station-areas";
-
-export const dynamic = "force-dynamic";
 
 type Props = {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{
-    q?: string;
-    cuisine?: string;
-    dish?: string;
-    auth?: string;
-    station?: string;
-    minRating?: string;
-  }>;
 };
-
-/** 地图页按需查询字段，避免 SELECT * 增加传输与序列化开销 */
-type MapRow = Pick<
-  RestaurantRow,
-  | "id"
-  | "name_zh"
-  | "name_ja"
-  | "name_original"
-  | "lat"
-  | "lng"
-  | "ward"
-  | "city"
-  | "cuisine_type"
-  | "dish_type"
-  | "authenticity"
-  | "trusted_rating"
-  | "raw_rating"
-  | "trusted_review_count"
-  | "raw_review_count"
-  | "price_level"
-  | "nearest_station"
-  | "nearest_station_zh"
-  | "station_distance_m"
-  | "ai_summary_zh"
-  | "ai_summary_ja"
-  | "business_status"
-  | "photos"
-  | "google_maps_url"
->;
 
 /** 各热门商圈默认视觉中心（当门店数较少时作为兜底飞跃坐标） */
 const STATION_CENTERS: Record<string, { lng: number; lat: number; zoom: number }> = {
@@ -107,38 +68,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function MapPage({ params, searchParams }: Props) {
+export default async function MapPage({ params }: Props) {
   const { locale } = await params;
-  const sp = await searchParams;
+  setRequestLocale(locale);
   const tc = await getTranslations({ locale, namespace: "cuisine" });
   const td = await getTranslations({ locale, namespace: "dish_type" });
   const ta = await getTranslations({ locale, namespace: "auth_badge" });
 
-  const db = await getDb();
-  let rows: MapRow[] = [];
-  try {
-    const { results = [] } = await db
-      .prepare(
-        `SELECT id, name_zh, name_ja, name_original, lat, lng, ward, city,
-                cuisine_type, dish_type, authenticity,
-                trusted_rating, raw_rating, trusted_review_count, raw_review_count,
-                price_level, nearest_station, nearest_station_zh, station_distance_m,
-                ai_summary_zh, ai_summary_ja, business_status, photos, google_maps_url
-         FROM restaurants
-         WHERE is_active = 1
-           AND COALESCE(business_status, 'OPERATIONAL') != 'CLOSED_PERMANENTLY'
-           AND lat IS NOT NULL AND lng IS NOT NULL
-         ORDER BY COALESCE(trusted_rating, raw_rating, 0) DESC,
-                  COALESCE(trusted_review_count, raw_review_count, 0) DESC`
-      )
-      .all<MapRow>();
-    rows = results || [];
-  } catch (error) {
-    console.error("Map query error:", error);
-  }
-
-  const restaurants: MapRestaurant[] = rows
-    .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng))
+  const restaurants: MapRestaurant[] = getRestaurants()
+    .filter((r) => !isPermanentlyClosed(r) && Number.isFinite(r.lat) && Number.isFinite(r.lng))
     .map((r) => {
       const cuisine = normalizeCuisineType(r.cuisine_type);
       const dishType = normalizeDishType(r.dish_type);
@@ -190,7 +128,6 @@ export default async function MapPage({ params, searchParams }: Props) {
         priceLevel: normalizePriceLevel(r.price_level),
         summarySnippet: trimSnippet(getRestaurantSummary(r, locale)),
         isTempClosed: businessStatus === "CLOSED_TEMPORARILY",
-        // 宽度固定 600，与列表卡片共用 R2 缓存，避免额外触发 Google Photo API
         photo: photos.length > 0 ? photoSrc(photos[0], 600) : null,
         mapsUrl:
           r.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`,
@@ -221,27 +158,18 @@ export default async function MapPage({ params, searchParams }: Props) {
     .filter((s) => s.count > 0)
     .sort((a, b) => b.count - a.count);
 
-  const initialFilters = {
-    q: typeof sp.q === "string" ? sp.q.slice(0, 60) : "",
-    cuisine: typeof sp.cuisine === "string" && cuisineTypes.includes(sp.cuisine as (typeof cuisineTypes)[number]) ? sp.cuisine : "",
-    dishType: typeof sp.dish === "string" && dishTypes.includes(sp.dish as (typeof dishTypes)[number]) ? sp.dish : "",
-    authenticity:
-      typeof sp.auth === "string" && authenticityTypes.includes(sp.auth as (typeof authenticityTypes)[number]) ? sp.auth : "",
-    station: typeof sp.station === "string" && stationPresets.some((s) => s.key === sp.station) ? sp.station : "",
-    minRating: sp.minRating === "4.5" ? 4.5 : sp.minRating === "4" ? 4 : 0,
-  };
-
   return (
-    <RestaurantMap
-      locale={locale}
-      restaurants={restaurants}
-      cuisineOptions={cuisineTypes.map((c) => ({ value: c, label: tc(c) }))}
-      dishTypeOptions={dishTypes.map((d) => ({ value: d, label: td(d) }))}
-      authenticityOptions={authenticityTypes
-        .filter((a) => a !== "unknown")
-        .map((a) => ({ value: a, label: ta(a) }))}
-      stationPresets={stationPresets}
-      initialFilters={initialFilters}
-    />
+    <Suspense fallback={<div className="h-[70vh]" />}>
+      <RestaurantMapFromUrl
+        locale={locale}
+        restaurants={restaurants}
+        cuisineOptions={cuisineTypes.map((c) => ({ value: c, label: tc(c) }))}
+        dishTypeOptions={dishTypes.map((d) => ({ value: d, label: td(d) }))}
+        authenticityOptions={authenticityTypes
+          .filter((a) => a !== "unknown")
+          .map((a) => ({ value: a, label: ta(a) }))}
+        stationPresets={stationPresets}
+      />
+    </Suspense>
   );
 }

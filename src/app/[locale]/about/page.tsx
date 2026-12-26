@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { setRequestLocale } from "next-intl/server";
 import Link from "next/link";
-import { BookOpenCheck, Bot, MapPinned, ScanSearch, ShieldCheck, Star } from "lucide-react";
+import { BookOpenCheck, Bot, MapPinned, ShieldCheck, Star } from "lucide-react";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -21,6 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function AboutPage({ params }: Props) {
   const { locale } = await params;
+  setRequestLocale(locale);
   const isZh = locale === "zh";
 
   const copy = isZh
@@ -53,10 +55,6 @@ export default async function AboutPage({ params }: Props) {
         ],
         sectionScope: "收录范围",
         scope: "目前只收录关东地区（东京及周边）的中餐厅。范围小是故意的 —— 与其铺开做一个哪里都不准的全国站，不如先把一个区域做扎实。",
-        sectionVerify: "自己鉴定一家店",
-        verifyBody:
-          "如果你发现了一家还没被收录的店，可以把它的 Google Maps 链接贴进鉴定页面。AI 会现场分析它的评论并给出判定结果；如果确认是关东地区的中餐厅，它会被自动收录进站点。",
-        verifyCta: "去鉴定一家店",
         sectionLimits: "需要说明的局限",
         limits: [
           "AI 判断会出错。评论数太少、店铺信息不全的时候尤其明显。",
@@ -96,10 +94,6 @@ export default async function AboutPage({ params }: Props) {
         ],
         sectionScope: "掲載範囲",
         scope: "現在は関東エリア（東京およびその周辺）の中国料理店のみを掲載しています。範囲が狭いのは意図的です。どこも不正確な全国サイトを作るより、まず一つの地域をしっかり作るほうがいいと考えています。",
-        sectionVerify: "自分で鑑定してみる",
-        verifyBody:
-          "まだ掲載されていない店を見つけたら、そのGoogle Mapsのリンクを鑑定ページに貼ってください。AIがその場でレビューを分析して判定します。関東エリアの中国料理店だと確認できれば、自動的にサイトに掲載されます。",
-        verifyCta: "店を鑑定する",
         sectionLimits: "限界についての注意",
         limits: [
           "AIの判断は間違えます。レビュー数が少ない店や情報が不足している店では特にそうです。",
@@ -139,18 +133,6 @@ export default async function AboutPage({ params }: Props) {
 
       <h2 className="font-serif text-2xl font-bold text-ink-900">{copy.sectionScope}</h2>
       <p className="mt-3 text-base leading-7 text-ink-500">{copy.scope}</p>
-
-      <div className="divider-chinese" />
-
-      <h2 className="font-serif text-2xl font-bold text-ink-900">{copy.sectionVerify}</h2>
-      <p className="mt-3 text-base leading-7 text-ink-500">{copy.verifyBody}</p>
-      <Link
-        href={`/${locale}/verify`}
-        className="mt-5 inline-flex items-center gap-2 rounded-md bg-vermilion-700 px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-      >
-        <ScanSearch size={16} />
-        {copy.verifyCta}
-      </Link>
 
       <div className="divider-chinese" />
 

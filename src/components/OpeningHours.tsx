@@ -1,14 +1,21 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
 import { Clock } from "lucide-react";
 import { getOpenState, getTodayText, parseOpeningHours } from "@/lib/opening-hours";
 
 type Props = { raw: string | null; locale: string };
 
+const subscribeNever = () => () => {};
+
 export default function OpeningHours({ raw, locale }: Props) {
+  // 页面是提前生成的，「现在是否营业」只能在访客的浏览器里算
+  const mounted = useSyncExternalStore(subscribeNever, () => true, () => false);
   const hours = parseOpeningHours(raw);
   if (!hours) return null;
 
-  const state = getOpenState(hours);
-  const todayText = getTodayText(hours);
+  const state = mounted ? getOpenState(hours) : ({ status: "unknown", until: null } as const);
+  const todayText = mounted ? getTodayText(hours) : null;
   const isZh = locale === "zh";
 
   const label =

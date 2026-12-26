@@ -2,27 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { userSignOut } from "@/lib/auth-actions";
 
 const nav = [
   { href: "/admin", label: "仪表盘", icon: "📊" },
   { href: "/admin/restaurants", label: "餐厅管理", icon: "🍜" },
-  { href: "/admin/users", label: "用户管理", icon: "👤" },
-  { href: "/admin/verifications", label: "鉴定记录", icon: "✓" },
   { href: "/admin/collect", label: "采集工具", icon: "＋" },
-  { href: "/", label: "← 返回前台", icon: "" },
+  { href: "/zh", label: "← 返回前台", icon: "" },
 ];
 
-export default function AdminNav() {
+export default function AdminNav({ onLock }: { onLock: () => void }) {
   const pathname = usePathname();
-
-  if (pathname === "/admin/login") {
-    return null;
-  }
-
-  async function logout() {
-    await userSignOut("/admin/login");
-  }
 
   return (
     <nav className="flex items-center gap-1 ml-auto">
@@ -41,7 +30,7 @@ export default function AdminNav() {
         </Link>
       ))}
       <button
-        onClick={logout}
+        onClick={onLock}
         className="flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-gray-400 transition-colors hover:bg-gray-800 hover:text-white"
       >
         退出

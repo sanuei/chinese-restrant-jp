@@ -1,30 +1,22 @@
 import type { Metadata } from "next";
-import { getDb } from "@/lib/cloudflare";
-import LifeExplorer, { type LifePlaceCardItem } from "@/components/LifeExplorer";
+import { Suspense } from "react";
+import { setRequestLocale } from "next-intl/server";
+import LifeExplorer, { LifeExplorerFromUrl, type LifePlaceCardItem } from "@/components/LifeExplorer";
 import {
   getLifePlaceName,
   getLifePlaceSummary,
   getLifeStationLabel,
   LIFE_CATEGORY_META,
-  lifeCategories,
   normalizeChineseSupport,
   normalizeLifeCategory,
   parseLifeTags,
-  type LifePlaceRow,
 } from "@/lib/life-types";
-import { parsePhotoReferences, photoSrc } from "@/lib/restaurant-types";
+import { parsePhotoReferences } from "@/lib/restaurant-types";
+import { getOpenLifePlaces, photoSrc } from "@/lib/site-data";
 import { getStationAreaLabel, matchesStationArea, stationAreas } from "@/lib/station-areas";
-
-export const dynamic = "force-dynamic";
 
 type Props = {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{
-    category?: string;
-    q?: string;
-    support?: string;
-    station?: string;
-  }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -42,30 +34,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function LifePage({ params, searchParams }: Props) {
+export default async function LifePage({ params }: Props) {
   const { locale } = await params;
-  const sp = await searchParams;
-  const db = await getDb();
-
-  let rows: LifePlaceRow[] = [];
-  try {
-    const res = await db
-      .prepare(
-        `SELECT *
-         FROM life_places
-         WHERE is_active = 1
-           AND COALESCE(business_status, 'OPERATIONAL') != 'CLOSED_PERMANENTLY'
-         ORDER BY COALESCE(rating, 0) DESC, COALESCE(review_count, 0) DESC`
-      )
-      .all<LifePlaceRow>();
-    rows = res.results || [];
-  } catch (error) {
-    console.error("LifePage query error:", error);
-  }
+  setRequestLocale(locale);
 
   const stationCountMap = new Map<string, number>();
 
-  const places: LifePlaceCardItem[] = rows.map((r) => {
+  const places: LifePlaceCardItem[] = getOpenLifePlaces().map((r) => {
     const category = normalizeLifeCategory(r.category);
     const chineseSupport = normalizeChineseSupport(r.chinese_support);
     const name = getLifePlaceName(r, locale);
@@ -135,21 +110,10 @@ export default async function LifePage({ params, searchParams }: Props) {
     .filter((s) => s.count > 0)
     .sort((a, b) => b.count - a.count);
 
-  const initialCategory =
-    typeof sp.category === "string" &&
-    lifeCategories.includes(sp.category as (typeof lifeCategories)[number])
-      ? sp.category
-      : "";
-
+  const props = { locale, places, stationOptions };
   return (
-    <LifeExplorer
-      locale={locale}
-      places={places}
-      stationOptions={stationOptions}
-      initialCategory={initialCategory}
-      initialQuery={typeof sp.q === "string" ? sp.q.slice(0, 60) : ""}
-      initialSupport={typeof sp.support === "string" ? sp.support : ""}
-      initialStation={typeof sp.station === "string" ? sp.station : ""}
-    />
+    <Suspense fallback={<LifeExplorer {...props} />}>
+      <LifeExplorerFromUrl {...props} />
+    </Suspense>
   );
 }

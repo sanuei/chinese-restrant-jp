@@ -4,18 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/copy-maplibre.mjs && opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion",
-    "build:next": "node scripts/copy-maplibre.mjs && next build",
-    "start": "next start",
+    "build": "node scripts/copy-maplibre.mjs && node scripts/fetch-snapshot.mjs && next build",
     "lint": "eslint",
     "collect:tokyo23": "node scripts/batch-collect.mjs --phase=collect",
     "collect:sync": "node scripts/batch-collect.mjs --phase=sync",
     "collect:refresh": "node scripts/batch-collect.mjs --phase=refresh",
     "collect:discover": "node scripts/auto-discover.mjs",
     "collect:admin": "node scripts/interactive-collect.mjs",
-    "cf:build": "node scripts/copy-maplibre.mjs && opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion",
-    "cf:preview": "opennextjs-cloudflare preview",
-    "deploy": "node scripts/copy-maplibre.mjs && opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion && opennextjs-cloudflare deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "preview": "wrangler dev",
+    "publish:snapshot": "node scripts/publish-snapshot.mjs"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -24,14 +22,12 @@
     "lucide-react": "^1.14.0",
     "maplibre-gl": "^6.10.0",
     "next": "^15.5.15",
-    "next-auth": "^5.0.0-beta.31",
     "next-intl": "^4.11.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.19.5",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

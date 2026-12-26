@@ -9,7 +9,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
-    ".open-next/**",
+    "public/maplibre-gl*.mjs",
     "out/**",
     "build/**",
     "next-env.d.ts",

@@ -7,9 +7,9 @@ import {
   getRestaurantName,
   normalizeCuisineType,
   parsePhotoReferences,
-  photoSrc,
   type RestaurantRow,
 } from "@/lib/restaurant-types";
+import { photoSrc } from "@/lib/site-data";
 import { CUISINE_ICONS } from "@/lib/cuisine-icons";
 import HeroArcGallery, { type HeroArcCardItem } from "@/components/HeroArcGallery";
 
@@ -97,7 +97,6 @@ export default async function HeroSection({ locale, counts, showcaseRestaurants 
     }
 
     const refs = parsePhotoReferences(item.photos);
-    // 统一使用 600px 宽度，直接命中 /api/photo 的 R2 缓存，不产生额外 Google Photo 费用
     const photo = refs.length > 0 ? photoSrc(refs[0], 600) : FALLBACK_PHOTOS[idx % FALLBACK_PHOTOS.length];
     const cuisine = normalizeCuisineType(item.cuisine_type);
     return {

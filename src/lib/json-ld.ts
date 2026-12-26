@@ -3,9 +3,9 @@ import {
   getRestaurantName,
   normalizePriceLevel,
   parsePhotoReferences,
-  photoSrc,
   type RestaurantRow,
 } from "@/lib/restaurant-types";
+import { photoSrc } from "@/lib/site-data";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gachi.soniclab.cc";
 

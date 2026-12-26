@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowUpDown,
   ChevronRight,
@@ -48,22 +49,38 @@ type Props = {
   locale: string;
   places: LifePlaceCardItem[];
   stationOptions: { key: string; label: string; count: number }[];
-  initialCategory: string;
-  initialQuery: string;
-  initialSupport: string;
-  initialStation: string;
+  initialCategory?: string;
+  initialQuery?: string;
+  initialSupport?: string;
+  initialStation?: string;
 };
 
 type SortKey = "rating" | "reviews" | "newest";
+
+/** 从地址栏参数读取初始筛选条件，如 /zh/life?category=hair */
+export function LifeExplorerFromUrl(props: Omit<Props, "initialCategory" | "initialQuery" | "initialSupport" | "initialStation">) {
+  const params = useSearchParams();
+  const category = params.get("category") || "";
+  return (
+    <LifeExplorer
+      key={params.toString()}
+      {...props}
+      initialCategory={(lifeCategories as readonly string[]).includes(category) ? category : ""}
+      initialQuery={(params.get("q") || "").slice(0, 60)}
+      initialSupport={params.get("support") || ""}
+      initialStation={params.get("station") || ""}
+    />
+  );
+}
 
 export default function LifeExplorer({
   locale,
   places,
   stationOptions,
-  initialCategory,
-  initialQuery,
-  initialSupport,
-  initialStation,
+  initialCategory = "",
+  initialQuery = "",
+  initialSupport = "",
+  initialStation = "",
 }: Props) {
   const isZh = locale === "zh";
 

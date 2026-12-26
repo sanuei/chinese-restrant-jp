@@ -1,0 +1,11 @@
+/ /zh 302
+/restaurants /zh/restaurants 302
+/restaurants/* /zh/restaurants/:splat 302
+/cuisines /zh/cuisines 302
+/map /zh/map 302
+/life /zh/life 302
+/life/* /zh/life/:splat 302
+/zh/cuisines/:cuisine /zh/restaurants?cuisine=:cuisine 302
+/ja/cuisines/:cuisine /ja/restaurants?cuisine=:cuisine 302
+/zh/verify /zh/about 302
+/ja/verify /ja/about 302

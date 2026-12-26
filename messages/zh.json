@@ -2,15 +2,11 @@
   "nav": {
     "home": "首页",
     "restaurants": "餐厅",
-    "verify": "鉴定",
     "cuisines": "菜系",
     "map": "地图",
     "life": "生活专区",
     "favorites": "收藏",
-    "about": "关于",
-    "login": "登录",
-    "admin": "管理后台",
-    "logout": "登出"
+    "about": "关于"
   },
   "home": {
     "hero_title": "真味中华",
@@ -26,8 +22,8 @@
     "section_top_hint": "从高口碑正宗餐厅中每小时自动轮换展示",
     "shuffle_batch": "换一批",
     "section_new": "最新收录",
-    "section_trending": "本周热门榜",
-    "section_trending_hint": "根据最近 7 天的浏览热度排名，每 5 分钟更新",
+    "section_trending": "人气榜",
+    "section_trending_hint": "按 Google 评论数排名，每周更新",
     "see_all": "查看全部",
     "pagination_label": "东京口碑推荐分页",
     "previous_page": "上一页",
@@ -85,8 +81,7 @@
     "ai_summary": "AI 综合摘要",
     "highlights": "大家最满意",
     "concerns": "注意事项",
-    "authenticity_reason": "认证依据",
-    "views": "次浏览"
+    "authenticity_reason": "认证依据"
   },
   "review": {
     "write": "写评论",

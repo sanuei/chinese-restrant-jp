@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-fetch";
 import { Suspense, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -64,7 +65,7 @@ function AdminRestaurantsContent() {
     setLoading(true);
     try {
       const qs = new URLSearchParams(params).toString();
-      const res = await fetch(`/api/admin/restaurants?${qs}`);
+      const res = await adminFetch(`/api/admin/restaurants?${qs}`);
       if (!res.ok) throw new Error("fetch failed");
       const json = await res.json();
       setData(json.data);
@@ -97,7 +98,7 @@ function AdminRestaurantsContent() {
 
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`确定删除 "${name}"？`)) return;
-    const res = await fetch(`/api/admin/restaurants/${id}`, {
+    const res = await adminFetch(`/api/admin/restaurants/${id}`, {
       method: "DELETE",
     });
     if (res.ok) { setData(prev => prev.filter(r => r.id !== id)); }
@@ -111,7 +112,7 @@ function AdminRestaurantsContent() {
     }));
 
     try {
-      const res = await fetch("/api/admin/sync", {
+      const res = await adminFetch("/api/admin/sync", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -290,7 +291,7 @@ function AdminRestaurantsContent() {
                             <RefreshCw className="h-3.5 w-3.5" />}
                           {updating ? "更新中" : "更新"}
                         </button>
-                        <Link href={`/admin/restaurants/${r.id}`} className="text-blue-600 hover:underline text-xs">编辑</Link>
+                        <Link href={`/admin/restaurants/edit?id=${encodeURIComponent(r.id)}`} className="text-blue-600 hover:underline text-xs">编辑</Link>
                         <button onClick={() => handleDelete(r.id, r.name_zh || r.name_original)} className="text-red-500 hover:underline text-xs">删除</button>
                       </div>
                       {updateStatus && (

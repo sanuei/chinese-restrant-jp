@@ -11,7 +11,8 @@ import {
   type LifePlaceRow,
 } from "@/lib/life-types";
 import { LIFE_CATEGORY_ICONS } from "@/lib/life-icons";
-import { parsePhotoReferences, photoSrc } from "@/lib/restaurant-types";
+import { parsePhotoReferences } from "@/lib/restaurant-types";
+import { photoSrc } from "@/lib/site-data";
 
 type Props = {
   locale: string;

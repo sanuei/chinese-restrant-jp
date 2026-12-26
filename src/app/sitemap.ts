@@ -1,9 +1,11 @@
 import type { MetadataRoute } from "next";
-import { getDb } from "@/lib/cloudflare";
+import { getLifePlaces, getRestaurants } from "@/lib/site-data";
+
+export const dynamic = "force-static";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://gachi.soniclab.cc";
 const locales = ["zh", "ja"] as const;
-const staticRoutes = ["", "restaurants", "cuisines", "map", "verify", "contact"] as const;
+const staticRoutes = ["", "restaurants", "cuisines", "map", "life", "about", "contact"] as const;
 
 function urlFor(path: string): string {
   return `${siteUrl}${path}`;
@@ -18,7 +20,7 @@ function languageAlternates(pathForLocale: (locale: (typeof locales)[number]) =>
   return languages;
 }
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
   const entries: MetadataRoute.Sitemap = [];
 
@@ -36,27 +38,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  try {
-    const db = await getDb();
-    const { results = [] } = await db
-      .prepare("SELECT id, updated_at FROM restaurants WHERE is_active = 1 ORDER BY updated_at DESC")
-      .all<{ id: string; updated_at: string | null }>();
-
-    for (const restaurant of results) {
-      for (const locale of locales) {
-        entries.push({
-          url: urlFor(`/${locale}/restaurants/${restaurant.id}`),
-          lastModified: restaurant.updated_at ? new Date(restaurant.updated_at) : now,
-          changeFrequency: "weekly",
-          priority: 0.65,
-          alternates: {
-            languages: languageAlternates((l) => `/${l}/restaurants/${restaurant.id}`),
-          },
-        });
-      }
+  const details = [
+    ...getRestaurants().map((row) => ({ path: `restaurants/${row.id}`, updatedAt: row.updated_at })),
+    ...getLifePlaces().map((row) => ({ path: `life/${row.id}`, updatedAt: row.updated_at })),
+  ];
+  for (const { path, updatedAt } of details) {
+    for (const locale of locales) {
+      entries.push({
+        url: urlFor(`/${locale}/${path}`),
+        lastModified: updatedAt ? new Date(`${updatedAt.replace(" ", "T").replace(/Z?$/, "Z")}`) : now,
+        changeFrequency: "weekly",
+        priority: 0.65,
+        alternates: { languages: languageAlternates((l) => `/${l}/${path}`) },
+      });
     }
-  } catch {
-    // Sitemap should still expose the main routes if D1 is temporarily unavailable.
   }
 
   return entries;

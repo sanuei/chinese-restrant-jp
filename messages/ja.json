@@ -2,15 +2,11 @@
   "nav": {
     "home": "ホーム",
     "restaurants": "レストラン",
-    "verify": "鑑定",
     "cuisines": "料理ジャンル",
     "map": "マップ",
     "life": "生活ガイド",
     "favorites": "お気に入り",
-    "about": "について",
-    "login": "ログイン",
-    "admin": "管理画面",
-    "logout": "ログアウト"
+    "about": "について"
   },
   "home": {
     "hero_title": "ガチ中華ナビ",
@@ -26,8 +22,8 @@
     "section_top_hint": "高評価のガチ中華から1時間ごとにローテーション表示",
     "shuffle_batch": "入れ替える",
     "section_new": "最新掲載",
-    "section_trending": "今週の人気ランキング",
-    "section_trending_hint": "直近7日間の閲覧数によるランキング（5分ごとに更新）",
+    "section_trending": "人気ランキング",
+    "section_trending_hint": "Google のレビュー数によるランキング（毎週更新）",
     "see_all": "すべて見る",
     "pagination_label": "東京の人気店のページ切り替え",
     "previous_page": "前のページ",
@@ -85,8 +81,7 @@
     "ai_summary": "AI総評",
     "highlights": "みんなの満足ポイント",
     "concerns": "気になる点",
-    "authenticity_reason": "認定根拠",
-    "views": "回閲覧"
+    "authenticity_reason": "認定根拠"
   },
   "review": {
     "write": "レビューを書く",

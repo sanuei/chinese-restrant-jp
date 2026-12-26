@@ -15,7 +15,6 @@
 
 # next.js
 /.next/
-/.open-next/
 /out/
 
 # production
@@ -43,9 +42,13 @@ next-env.d.ts
 
 # wrangler (local dev state)
 .wrangler/
+.dev.vars*
 
 # collected data (candidates, sync results)
 data/
+
+# 构建时从 R2 下载的数据快照
+/.site-data/
 
 # maplibre 运行时产物，由 scripts/copy-maplibre.mjs 在构建时从 node_modules 生成
 /public/maplibre-gl*.mjs
