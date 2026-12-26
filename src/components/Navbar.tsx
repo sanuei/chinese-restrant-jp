@@ -3,14 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useRouter, usePathname } from "next/navigation";
 import { useState } from "react";
-import { Menu, X, Globe, LogOut, ShieldCheck } from "lucide-react";
+import { Menu, X, Globe } from "lucide-react";
 import Link from "next/link";
-import { googleSignIn, userSignOut } from "@/lib/auth-actions";
 
-type NavUser = { name: string | null; image: string | null; isAdmin: boolean };
-type Props = { locale: string; user: NavUser | null };
+type Props = { locale: string };
 
-export default function Navbar({ locale, user }: Props) {
+export default function Navbar({ locale }: Props) {
   const t = useTranslations("nav");
   const pathname = usePathname();
   const router = useRouter();
@@ -28,7 +26,6 @@ export default function Navbar({ locale, user }: Props) {
   const navLinks = [
     { href: `/${locale}`, label: t("home") },
     { href: `/${locale}/restaurants`, label: t("restaurants") },
-    { href: `/${locale}/verify`, label: t("verify") },
     { href: `/${locale}/cuisines`, label: t("cuisines") },
     { href: `/${locale}/map`, label: t("map") },
     { href: `/${locale}/life`, label: t("life") },
@@ -75,7 +72,7 @@ export default function Navbar({ locale, user }: Props) {
             ))}
           </div>
 
-          {/* Right: Language + Auth + Mobile Menu */}
+          {/* Right: Language + Mobile Menu */}
           <div className="flex items-center gap-3">
             <button
               onClick={switchLocale}
@@ -84,47 +81,6 @@ export default function Navbar({ locale, user }: Props) {
               <Globe size={13} />
               {otherLocaleLabel}
             </button>
-
-            <div className="hidden md:block">
-              {user ? (
-                <div className="flex items-center gap-2">
-                  {user.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={user.image} alt={user.name || ""} className="h-8 w-8 rounded-full ring-1 ring-white/20" referrerPolicy="no-referrer" />
-                  ) : (
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white/90">
-                      {(user.name || "U").slice(0, 1)}
-                    </span>
-                  )}
-                  <span className="max-w-[100px] truncate text-sm font-medium text-white/80">{user.name}</span>
-                  {user.isAdmin && (
-                    <Link
-                      href="/admin"
-                      className="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-gold-300"
-                    >
-                      <ShieldCheck size={16} />
-                      {t("admin")}
-                    </Link>
-                  )}
-                  <form action={userSignOut.bind(null, pathname)}>
-                    <button
-                      type="submit"
-                      className="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-white/50 transition-colors hover:text-white"
-                      aria-label={t("logout")}
-                      title={t("logout")}
-                    >
-                      <LogOut size={16} />
-                    </button>
-                  </form>
-                </div>
-              ) : (
-                <form action={googleSignIn.bind(null, pathname)}>
-                  <button type="submit" className="btn-primary rounded-full px-4 py-1.5 text-sm">
-                    {t("login")}
-                  </button>
-                </form>
-              )}
-            </div>
 
             <button
               className="md:hidden p-2 rounded-md text-white/80 hover:bg-white/10"
@@ -148,47 +104,6 @@ export default function Navbar({ locale, user }: Props) {
                 {link.label}
               </Link>
             ))}
-            <div className="mt-2 border-t border-white/10 px-2 pt-3">
-              {user ? (
-                <div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      {user.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={user.image} alt={user.name || ""} className="h-8 w-8 rounded-full ring-1 ring-white/20" referrerPolicy="no-referrer" />
-                      ) : (
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white/90">
-                          {(user.name || "U").slice(0, 1)}
-                        </span>
-                      )}
-                      <span className="truncate text-sm font-medium text-white/85">{user.name}</span>
-                    </div>
-                    <form action={userSignOut.bind(null, pathname)}>
-                      <button type="submit" className="flex items-center gap-1 text-sm text-white/55 hover:text-white">
-                        <LogOut size={16} />
-                        {t("logout")}
-                      </button>
-                    </form>
-                  </div>
-                  {user.isAdmin && (
-                    <Link
-                      href="/admin"
-                      className="mt-3 flex items-center gap-2 rounded-md bg-white/5 px-3 py-2.5 text-sm font-medium text-white/85"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      <ShieldCheck size={16} className="text-gold-300" />
-                      {t("admin")}
-                    </Link>
-                  )}
-                </div>
-              ) : (
-                <form action={googleSignIn.bind(null, pathname)}>
-                  <button type="submit" className="btn-primary w-full py-2 text-sm">
-                    {t("login")}
-                  </button>
-                </form>
-              )}
-            </div>
           </div>
         )}
       </div>

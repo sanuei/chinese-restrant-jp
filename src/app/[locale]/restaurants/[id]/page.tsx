@@ -1,14 +1,8 @@
-import { getDb } from "@/lib/cloudflare";
-import { getCurrentUser } from "@/lib/session";
-import { getFavoritedIds } from "@/lib/favorites";
-import { getRestaurantCommunity } from "@/lib/community";
-import { recordRestaurantView } from "@/lib/views";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { Star, MapPin, Phone, Globe, ShieldCheck, ShieldAlert, MapPinned, TrainFront, AlertTriangle, MessageSquare } from "lucide-react";
+import { Star, MapPin, Phone, Globe, ShieldCheck, ShieldAlert, MapPinned, TrainFront, AlertTriangle } from "lucide-react";
 import RatingExplainer from "@/components/RatingExplainer";
-import RestaurantCommunity from "@/components/RestaurantCommunity";
 import FavoriteButton from "@/components/FavoriteButton";
 import ShareButton from "@/components/ShareButton";
 import JsonLd from "@/components/JsonLd";
@@ -24,94 +18,67 @@ import {
   normalizeCuisineType,
   getStationLabel,
   parsePhotoReferences,
-  photoSrc,
-  type RestaurantRow,
-  type ReviewRow,
 } from "@/lib/restaurant-types";
+import { getRestaurant, getRestaurants, getReviews, photoSrc } from "@/lib/site-data";
 
-export const dynamic = "force-dynamic";
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return getRestaurants().map(({ id }) => ({ id }));
+}
 
 type Props = { params: Promise<{ locale: string; id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, id } = await params;
-  try {
-    const db = await getDb();
-    const restaurant = await db
-      .prepare("SELECT * FROM restaurants WHERE id = ? AND is_active = 1")
-      .bind(id)
-      .first<RestaurantRow>();
-    if (!restaurant) return {};
+  const restaurant = getRestaurant(id);
+  if (!restaurant) return {};
 
-    const name = getRestaurantName(restaurant, locale);
-    const closed = isPermanentlyClosed(restaurant);
-    const summary = getRestaurantSummary(restaurant, locale);
-    const photos = parsePhotoReferences(restaurant.photos);
-    const ogImage = photos.length > 0 ? photoSrc(photos[0], 1200) : undefined;
-    const isZh = locale === "zh";
-    const pageTitle = closed ? `${isZh ? "【已停业】" : "【閉店】"}${name}` : name;
+  const name = getRestaurantName(restaurant, locale);
+  const closed = isPermanentlyClosed(restaurant);
+  const summary = getRestaurantSummary(restaurant, locale);
+  const photos = parsePhotoReferences(restaurant.photos);
+  const ogImage = photos.length > 0 ? photoSrc(photos[0], 1200) : undefined;
+  const isZh = locale === "zh";
+  const pageTitle = closed ? `${isZh ? "【已停业】" : "【閉店】"}${name}` : name;
 
-    return {
+  return {
+    title: pageTitle,
+    description: summary || `${name} のガチ中華評価、Google レビュー分析、可信评分。`,
+    alternates: {
+      canonical: `/${locale}/restaurants/${id}`,
+      languages: {
+        zh: `/zh/restaurants/${id}`,
+        ja: `/ja/restaurants/${id}`,
+        "x-default": `/zh/restaurants/${id}`,
+      },
+    },
+    openGraph: {
       title: pageTitle,
-      description: summary || `${name} のガチ中華評価、Google レビュー分析、可信评分。`,
-      alternates: {
-        canonical: `/${locale}/restaurants/${id}`,
-        languages: {
-          zh: `/zh/restaurants/${id}`,
-          ja: `/ja/restaurants/${id}`,
-          "x-default": `/zh/restaurants/${id}`,
-        },
-      },
-      openGraph: {
-        title: pageTitle,
-        description: summary || undefined,
-        url: `/${locale}/restaurants/${id}`,
-        type: "article",
-        siteName: "ガチ中華ナビ | 真味中华",
-        locale: isZh ? "zh_CN" : "ja_JP",
-        alternateLocale: isZh ? "ja_JP" : "zh_CN",
-        // 没有实拍照片时用站点的静态分享图
-        images: [ogImage ? { url: ogImage } : { url: `/og/${locale}.png`, width: 1200, height: 630 }],
-      },
-    };
-  } catch {
-    return {};
-  }
+      description: summary || undefined,
+      url: `/${locale}/restaurants/${id}`,
+      type: "article",
+      siteName: "ガチ中華ナビ | 真味中华",
+      locale: isZh ? "zh_CN" : "ja_JP",
+      alternateLocale: isZh ? "ja_JP" : "zh_CN",
+      // 没有实拍照片时用站点的静态分享图
+      images: [ogImage ? { url: ogImage } : { url: `/og/${locale}.png`, width: 1200, height: 630 }],
+    },
+  };
 }
 
 export default async function RestaurantDetailPage({ params }: Props) {
   const { locale, id } = await params;
+  setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: "restaurant" });
   const ta = await getTranslations({ locale, namespace: "auth_badge" });
   const tc = await getTranslations({ locale, namespace: "cuisine" });
 
-  const db = await getDb();
-  
-  let restaurant: RestaurantRow | null = null;
-  let reviews: ReviewRow[] = [];
-  
-  try {
-    const { results: rResults = [] } = await db.prepare(`SELECT * FROM restaurants WHERE id = ?`).bind(id).all<RestaurantRow>();
-    if (rResults && rResults.length > 0) {
-      restaurant = rResults[0];
-    }
-    
-    if (restaurant) {
-      const { results: revResults = [] } = await db.prepare(
-        `SELECT * FROM reviews WHERE restaurant_id = ? AND credibility_action != 'remove' ORDER BY credibility_score DESC LIMIT 20`
-      ).bind(id).all<ReviewRow>();
-      reviews = revResults || [];
-    }
-  } catch (error) {
-    console.error("Database error:", error);
-  }
-
+  const restaurant = getRestaurant(id);
   if (!restaurant) {
     notFound();
   }
-
-  // 计入首页热度榜。内部用 waitUntil 异步落库，不阻塞这次渲染
-  await recordRestaurantView(restaurant.id);
+  const reviews = getReviews(restaurant.id);
 
   const name = getRestaurantName(restaurant, locale);
   const summary = getRestaurantSummary(restaurant, locale);
@@ -124,15 +91,7 @@ export default async function RestaurantDetailPage({ params }: Props) {
   const isZh = locale === "zh";
   
   const rawPhotos = parsePhotoReferences(restaurant.photos).slice(0, 5);
-  // 经由 /api/photo 代理（R2 缓存），不再每次展示都直连 Google 计费
   const photos = rawPhotos.map((ref) => photoSrc(ref, 800));
-
-  const currentUser = await getCurrentUser();
-  const isLoggedIn = Boolean(currentUser);
-  const [favoritedIds, community] = await Promise.all([
-    getFavoritedIds([restaurant.id]),
-    getRestaurantCommunity(restaurant.id, currentUser),
-  ]);
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: locale === "zh" ? "首页" : "ホーム", url: `/${locale}` },
@@ -290,18 +249,6 @@ export default async function RestaurantDetailPage({ params }: Props) {
             </div>
           </section>
 
-          {/* 食客打分、留言与楼中楼讨论区（免审核即时发布 + 自动垃圾过滤） */}
-          <RestaurantCommunity
-            restaurantId={restaurant.id}
-            locale={locale}
-            isLoggedIn={isLoggedIn}
-            initialRating={community.ratingSummary}
-            initialComments={community.comments}
-            initialTotalComments={community.totalComments}
-          />
-
-          <div className="divider-chinese" />
-
           {/* Google 真实评论列表 */}
           <section>
             <h2 className="font-serif font-bold text-2xl mb-6 text-ink-900">
@@ -315,7 +262,7 @@ export default async function RestaurantDetailPage({ params }: Props) {
                     {review.author_photo_url && <img src={review.author_photo_url} alt="" className="w-10 h-10 rounded-full bg-warm-100" />}
                     <div>
                       <div className="font-bold text-sm text-ink-900">{review.author_name}</div>
-                      <div className="text-xs text-ink-400">{review.published_at ? new Date(review.published_at).toLocaleDateString() : ""}</div>
+                      <div className="text-xs text-ink-400">{review.published_at ? new Date(review.published_at).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" }) : ""}</div>
                     </div>
                     <div className="ml-auto flex items-center gap-2">
                       <div className="flex text-gold-500">
@@ -357,8 +304,6 @@ export default async function RestaurantDetailPage({ params }: Props) {
               />
               <FavoriteButton
                 restaurantId={restaurant.id}
-                initialFavorited={favoritedIds.has(restaurant.id)}
-                isLoggedIn={isLoggedIn}
                 locale={locale}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-warm-200 transition-colors hover:border-vermilion-700"
               />
@@ -416,7 +361,7 @@ export default async function RestaurantDetailPage({ params }: Props) {
         </div>
       </div>
 
-      {/* 移动端美团风吸底操作栏：收藏 / 写评价 / 一键导航 */}
+      {/* 移动端美团风吸底操作栏：收藏 / 一键导航 */}
       <div
         className="fixed inset-x-0 bottom-0 z-50 border-t border-white/12 bg-[#0b0a10]/95 px-4 py-2.5 backdrop-blur-xl md:hidden"
         style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}
@@ -425,18 +370,9 @@ export default async function RestaurantDetailPage({ params }: Props) {
           <div className="flex items-center gap-2">
             <FavoriteButton
               restaurantId={restaurant.id}
-              initialFavorited={favoritedIds.has(restaurant.id)}
-              isLoggedIn={isLoggedIn}
               locale={locale}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.05]"
             />
-            <a
-              href="#community"
-              className="inline-flex h-10 items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] px-3 text-xs font-semibold text-white/85"
-            >
-              <MessageSquare size={14} className="text-[#f2cb72]" />
-              <span>{isZh ? "评一评" : "評価"}</span>
-            </a>
           </div>
           <a
             href={restaurant.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${restaurant.lat},${restaurant.lng}`}

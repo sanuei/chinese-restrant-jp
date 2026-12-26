@@ -1,5 +1,6 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-fetch";
 import { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -221,7 +222,7 @@ export default function AdminCollectPage() {
     });
 
     const searchOne = async (area: string, keyword: string): Promise<SearchPayload> => {
-      const response = await fetch("/api/admin/collect/search", {
+      const response = await adminFetch("/api/admin/collect/search", {
         method: "POST",
         signal: controller.signal,
         headers: {
@@ -301,7 +302,7 @@ export default function AdminCollectPage() {
   }
 
   async function syncPlace(placeId: string, name: string): Promise<SyncLog> {
-    const response = await fetch("/api/admin/sync", {
+    const response = await adminFetch("/api/admin/sync", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -394,7 +395,7 @@ export default function AdminCollectPage() {
     setLogs([]);
     setStatus("读取已有餐厅...");
     try {
-      const response = await fetch(`/api/admin/restaurants?pageSize=100&sort=newest`);
+      const response = await adminFetch(`/api/admin/restaurants?pageSize=100&sort=newest`);
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "读取已有餐厅失败");
       const restaurants = (payload.data || []).slice(0, count) as Restaurant[];

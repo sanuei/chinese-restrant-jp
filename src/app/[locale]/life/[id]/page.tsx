@@ -8,18 +8,14 @@ import {
   ExternalLink,
   Globe,
   MapPin,
-  MessageSquare,
   Navigation,
   Phone,
   Sparkles,
   Star,
   TrainFront,
 } from "lucide-react";
-import { getDb } from "@/lib/cloudflare";
-import { getCurrentUser } from "@/lib/session";
-import { getLifePlaceCommunity } from "@/lib/life-community";
+import { setRequestLocale } from "next-intl/server";
 import OpeningHours from "@/components/OpeningHours";
-import RestaurantCommunity from "@/components/RestaurantCommunity";
 import {
   CHINESE_SUPPORT_META,
   LIFE_CATEGORY_META,
@@ -29,29 +25,24 @@ import {
   normalizeChineseSupport,
   normalizeLifeCategory,
   parseLifeTags,
-  type LifePlaceRow,
 } from "@/lib/life-types";
 import { LIFE_CATEGORY_ICONS } from "@/lib/life-icons";
-import { parsePhotoReferences, photoSrc } from "@/lib/restaurant-types";
+import { parsePhotoReferences } from "@/lib/restaurant-types";
+import { getLifePlace, getLifePlaces, getOpenLifePlaces, photoSrc } from "@/lib/site-data";
 
-export const dynamic = "force-dynamic";
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return getLifePlaces().map(({ id }) => ({ id }));
+}
 
 type Props = {
   params: Promise<{ locale: string; id: string }>;
 };
 
-async function getLifePlace(id: string): Promise<LifePlaceRow | null> {
-  const db = await getDb();
-  const row = await db
-    .prepare(`SELECT * FROM life_places WHERE id = ? AND is_active = 1`)
-    .bind(id)
-    .first<LifePlaceRow>();
-  return row ?? null;
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, id } = await params;
-  const place = await getLifePlace(id);
+  const place = getLifePlace(id);
   if (!place) {
     return { title: locale === "zh" ? "未找到门店" : "見つかりません" };
   }
@@ -76,32 +67,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function LifePlaceDetailPage({ params }: Props) {
   const { locale, id } = await params;
+  setRequestLocale(locale);
   const isZh = locale === "zh";
-  const place = await getLifePlace(id);
+  const place = getLifePlace(id);
 
   if (!place) {
     notFound();
   }
-
-  const db = await getDb();
-  const currentUser = await getCurrentUser();
-
-  const [community, relatedRes] = await Promise.all([
-    getLifePlaceCommunity(place.id, currentUser),
-    db
-      .prepare(
-        `SELECT *
-         FROM life_places
-         WHERE is_active = 1
-           AND COALESCE(business_status, 'OPERATIONAL') != 'CLOSED_PERMANENTLY'
-           AND category = ?
-           AND id != ?
-         ORDER BY COALESCE(rating, 0) DESC, COALESCE(review_count, 0) DESC
-         LIMIT 4`
-      )
-      .bind(place.category, place.id)
-      .all<LifePlaceRow>(),
-  ]);
 
   const category = normalizeLifeCategory(place.category);
   const support = normalizeChineseSupport(place.chinese_support);
@@ -120,7 +92,9 @@ export default async function LifePlaceDetailPage({ params }: Props) {
     place.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
   const isPermClosed = place.business_status === "CLOSED_PERMANENTLY";
   const isTempClosed = place.business_status === "CLOSED_TEMPORARILY";
-  const relatedPlaces = relatedRes.results || [];
+  const relatedPlaces = getOpenLifePlaces()
+    .filter((p) => p.category === place.category && p.id !== place.id)
+    .slice(0, 4);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
@@ -217,7 +191,7 @@ export default async function LifePlaceDetailPage({ params }: Props) {
             </h1>
             {altName && <p className="mt-1 text-sm text-white/50">{altName}</p>}
 
-            {/* Google 评分 + 站内评分概览 */}
+            {/* Google 评分 */}
             <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
               {Number(place.rating || 0) > 0 && (
                 <div className="inline-flex items-center gap-1.5 rounded-xl border border-gold-300/25 bg-gold-500/10 px-3 py-1.5">
@@ -229,20 +203,6 @@ export default async function LifePlaceDetailPage({ params }: Props) {
                 </div>
               )}
 
-              {community.ratingSummary.count > 0 && (
-                <a
-                  href="#community"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 py-1.5 text-xs text-white/80 hover:border-gold-300/45 hover:text-gold-300"
-                >
-                  <Star size={14} className="fill-vermilion-500 text-vermilion-500" />
-                  <span className="font-bold text-white">{community.ratingSummary.average.toFixed(1)}</span>
-                  <span>
-                    {isZh
-                      ? `站内 ${community.ratingSummary.count} 人评分`
-                      : `ユーザー評価 (${community.ratingSummary.count})`}
-                  </span>
-                </a>
-              )}
             </div>
           </div>
 
@@ -337,18 +297,6 @@ export default async function LifePlaceDetailPage({ params }: Props) {
         </aside>
       </div>
 
-      {/* 用户打分、留言与楼中楼讨论区（免审核 + 自动垃圾过滤） */}
-      <RestaurantCommunity
-        restaurantId={place.id}
-        apiBasePath={`/api/life/${encodeURIComponent(place.id)}`}
-        subjectType="life"
-        locale={locale}
-        isLoggedIn={Boolean(currentUser)}
-        initialRating={community.ratingSummary}
-        initialComments={community.comments}
-        initialTotalComments={community.totalComments}
-      />
-
       {/* 同分类推荐 */}
       {relatedPlaces.length > 0 && (
         <section className="border-t border-white/10 pt-10">
@@ -411,7 +359,7 @@ export default async function LifePlaceDetailPage({ params }: Props) {
         </section>
       )}
 
-      {/* 移动端美团风吸底操作栏：电话 / 写评价 / 一键导航 */}
+      {/* 移动端美团风吸底操作栏：电话 / 一键导航 */}
       <div
         className="fixed inset-x-0 bottom-0 z-50 border-t border-white/12 bg-[#0b0a10]/95 px-4 py-2.5 backdrop-blur-xl md:hidden"
         style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}
@@ -426,13 +374,6 @@ export default async function LifePlaceDetailPage({ params }: Props) {
               <span>{isZh ? "电话" : "電話"}</span>
             </a>
           )}
-          <a
-            href="#community"
-            className="inline-flex h-10 items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] px-3 text-xs font-semibold text-white/85"
-          >
-            <MessageSquare size={14} className="text-[#f2cb72]" />
-            <span>{isZh ? "评一评" : "評価"}</span>
-          </a>
           <a
             href={mapsUrl}
             target="_blank"

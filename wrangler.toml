@@ -1,38 +1,21 @@
 name = "gachi-chukanavi"
-# 入口是 worker.ts：包一层 .open-next/worker.js，给未登录访客的页面加边缘缓存（防止 CPU 超出免费套餐 10ms 上限）
-main = "worker.ts"
-compatibility_date = "2024-12-18"
+# 页面全部是静态文件；这个脚本只处理店铺照片和后台 API，见 worker/index.ts
+main = "worker/index.ts"
+compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
 [assets]
-directory = ".open-next/assets"
-binding = "ASSETS"
+directory = "out"
+not_found_handling = "404-page"
+run_worker_first = ["/api/*", "/photos/*"]
 
-[[services]]
-binding = "WORKER_SELF_REFERENCE"
-service = "gachi-chukanavi"
-
-# 本地开发 D1 数据库
+# 店铺数据（只有采集和后台编辑会读写；访客访问页面不查数据库）
 [[d1_databases]]
 binding = "DB"
 database_name = "gachi-chukanavi-db"
 database_id = "3478d84b-39dc-4602-b5c5-02efc64a02e1"
 
-# KV Namespace（AI摘要缓存）
-[[kv_namespaces]]
-binding = "CACHE"
-id = "6e3851f03b814594a0595ed3ae847a95"
-
-# R2 Bucket（餐厅照片缓存：从 Google Places Photo API 抓取一次后永久存储，避免按次计费）
+# 店铺照片，以及构建用的数据快照 site-data/snapshot.json
 [[r2_buckets]]
 binding = "IMAGES"
 bucket_name = "gachi-chukanavi-images"
-
-# 本地开发变量（敏感 key 用 wrangler secret 管理）
-[vars]
-APP_NAME_ZH = "真味中华"
-APP_NAME_JA = "ガチ中華ナビ"
-DEFAULT_CITY = "tokyo"
-# 用户登录（Auth.js）：站点跑在 Cloudflare 反向代理之后，需要显式信任 host
-AUTH_URL = "https://gachi.soniclab.cc"
-AUTH_TRUST_HOST = "true"

@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { Flame, Star, TrendingUp } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { getTrendingRestaurants } from "@/lib/views";
 import {
   getRating,
   getRestaurantName,
   normalizeAuthenticity,
   normalizeCuisineType,
   parsePhotoReferences,
-  photoSrc,
 } from "@/lib/restaurant-types";
+import { getAuthenticRestaurants, photoSrc } from "@/lib/site-data";
 
 type Props = {
   locale: string;
@@ -33,7 +32,10 @@ export default async function TrendingRanking({ locale, limit = 12 }: Props) {
   const tc = await getTranslations({ locale, namespace: "cuisine" });
   const ta = await getTranslations({ locale, namespace: "auth_badge" });
 
-  const restaurants = await getTrendingRestaurants(limit);
+  // 按 Google 评论数排名：评论越多，说明去过的人越多
+  const restaurants = [...getAuthenticRestaurants()]
+    .sort((a, b) => (b.raw_review_count || 0) - (a.raw_review_count || 0))
+    .slice(0, limit);
   if (restaurants.length === 0) return null;
 
   return (
@@ -60,8 +62,6 @@ export default async function TrendingRanking({ locale, limit = 12 }: Props) {
           const rank = index + 1;
           const name = getRestaurantName(restaurant, locale);
           const photos = parsePhotoReferences(restaurant.photos);
-          // 宽度必须和列表卡片一致（600）：/api/photo 的 R2 缓存键是 ref+宽度，
-          // 用没缓存过的宽度会回源 Google，key 一旦失效图片就全挂
           const photoUrl = photos.length > 0 ? photoSrc(photos[0], 600) : FALLBACK_PHOTO;
           const authenticity = normalizeAuthenticity(restaurant.authenticity);
           const cuisineType = normalizeCuisineType(restaurant.cuisine_type);
@@ -103,10 +103,10 @@ export default async function TrendingRanking({ locale, limit = 12 }: Props) {
                     <Star size={12} className="fill-gold-500 text-gold-500" />
                     {getRating(restaurant).toFixed(1)}
                   </span>
-                  {restaurant.view_count > 0 && (
+                  {(restaurant.raw_review_count || 0) > 0 && (
                     <span className="flex items-center gap-1 text-vermilion-700">
                       <TrendingUp size={12} />
-                      {restaurant.view_count.toLocaleString()} {tr("views")}
+                      {(restaurant.raw_review_count || 0).toLocaleString("en-US")} {tr("reviews")}
                     </span>
                   )}
                 </div>

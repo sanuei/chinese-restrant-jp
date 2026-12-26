@@ -1,13 +1,18 @@
-name: 自动发现并添加新餐厅
+name: 每周更新网站
 
 on:
-  # 每周一日本时间 04:00（UTC 周日 19:00）自动按区域组轮换搜索并添加新店
+  # 每周一日本时间 04:00（UTC 周日 19:00）搜索新店入库，然后重新生成网站
   schedule:
     - cron: "0 19 * * 0"
 
   # 支持在 GitHub Actions 页面随时手动触发，可自定义搜索范围和数量
   workflow_dispatch:
     inputs:
+      publish_only:
+        description: "只发布：不搜索新店，只把数据库里的修改更新到网站"
+        required: false
+        default: false
+        type: boolean
       max_new:
         description: "本次最多新增餐厅数（建议 10-20）"
         required: false
@@ -48,10 +53,13 @@ concurrency:
   group: auto-discover-restaurants
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 jobs:
   discover:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -63,6 +71,10 @@ jobs:
           node-version: "22"
 
       - name: Run auto-discover
+        id: discover
+        if: ${{ !inputs.publish_only }}
+        # 搜索失败时仍然发布已有数据，最后再把任务标为失败
+        continue-on-error: true
         env:
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
           SYNC_API_BASE: ${{ vars.SYNC_API_BASE || 'https://gachi.soniclab.cc' }}
@@ -74,3 +86,27 @@ jobs:
           MIN_REVIEWS: ${{ inputs.min_reviews || '50' }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: node scripts/auto-discover.mjs
+
+      - name: Publish data snapshot
+        if: ${{ !inputs.dry_run }}
+        env:
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+          SYNC_API_BASE: ${{ vars.SYNC_API_BASE || 'https://gachi.soniclab.cc' }}
+        run: node scripts/publish-snapshot.mjs
+
+      # 推送 site-version.json 会触发 Cloudflare Workers Builds 重新生成静态页面
+      - name: Trigger site rebuild
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if git diff --quiet -- site-version.json; then
+            echo "数据没有变化，不需要重新生成网站"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update site data" -- site-version.json
+          git push
+
+      - name: Report auto-discover failure
+        if: ${{ steps.discover.outcome == 'failure' }}
+        run: exit 1

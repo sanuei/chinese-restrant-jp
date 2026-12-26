@@ -1,20 +1,14 @@
-import type { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
-
-export const ADMIN_EMAIL = "sanuei.yann@gmail.com";
-
-export function isAdminEmail(email: string | null | undefined): boolean {
-  return email?.trim().toLowerCase() === ADMIN_EMAIL;
-}
-
-/**
- * Browser requests use the Google session. ADMIN_SECRET remains available only
- * for trusted server-side maintenance scripts that cannot complete OAuth.
- */
-export async function isAdminRequest(req: NextRequest): Promise<boolean> {
+/** 后台 API 只认 ADMIN_SECRET（采集脚本、GitHub Actions 和 /admin 页面都用它） */
+export async function isAdminRequest(req: Request): Promise<boolean> {
   const secret = process.env.ADMIN_SECRET;
-  if (secret && req.headers.get("authorization") === `Bearer ${secret}`) return true;
+  if (!secret) return false;
 
-  const session = await auth();
-  return isAdminEmail(session?.user?.email);
+  const encoder = new TextEncoder();
+  const [expected, actual] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(`Bearer ${secret}`)),
+    crypto.subtle.digest("SHA-256", encoder.encode(req.headers.get("authorization") || "")),
+  ]);
+  const a = new Uint8Array(expected);
+  const b = new Uint8Array(actual);
+  return a.every((byte, index) => byte === b[index]);
 }

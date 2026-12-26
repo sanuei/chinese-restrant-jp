@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import CuisineGrid from "@/components/CuisineGrid";
 import DishTypeGrid from "@/components/DishTypeGrid";
-import { getDb } from "@/lib/cloudflare";
-
-export const dynamic = "force-dynamic";
+import { setRequestLocale } from "next-intl/server";
+import { countBy, getRestaurants } from "@/lib/site-data";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -25,51 +24,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-async function getCuisineCounts(): Promise<Record<string, number>> {
-  try {
-    const db = await getDb();
-    const result = await db
-      .prepare(
-        `SELECT cuisine_type, COUNT(*) as count
-         FROM restaurants
-         WHERE is_active = 1
-         GROUP BY cuisine_type`
-      )
-      .all<{ cuisine_type: string; count: number }>();
-    const counts: Record<string, number> = {};
-    for (const row of result.results ?? []) {
-      counts[row.cuisine_type] = row.count;
-    }
-    return counts;
-  } catch {
-    return {};
-  }
-}
-
-async function getDishTypeCounts(): Promise<Record<string, number>> {
-  try {
-    const db = await getDb();
-    const result = await db
-      .prepare(
-        `SELECT dish_type, COUNT(*) as count
-         FROM restaurants
-         WHERE is_active = 1
-         GROUP BY dish_type`
-      )
-      .all<{ dish_type: string; count: number }>();
-    const counts: Record<string, number> = {};
-    for (const row of result.results ?? []) {
-      counts[row.dish_type] = row.count;
-    }
-    return counts;
-  } catch {
-    return {};
-  }
-}
-
 export default async function CuisinesPage({ params }: Props) {
   const { locale } = await params;
-  const [cuisineCounts, dishTypeCounts] = await Promise.all([getCuisineCounts(), getDishTypeCounts()]);
+  setRequestLocale(locale);
+  const cuisineCounts = countBy(getRestaurants(), (r) => r.cuisine_type);
+  const dishTypeCounts = countBy(getRestaurants(), (r) => r.dish_type);
   const copy = locale === "zh"
     ? {
         eyebrow: "菜系导航",

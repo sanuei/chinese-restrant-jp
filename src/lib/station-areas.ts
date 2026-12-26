@@ -39,14 +39,3 @@ export function matchesStationArea(nearestStation: string | null | undefined, st
   if (!nearestStation) return false;
   return station.matchTerms.some((term) => nearestStation.includes(term));
 }
-
-export function buildStationAreaSqlClause(stationKey: string): { condition: string; binds: string[] } | null {
-  const station = getStationArea(stationKey);
-  if (!station) return null;
-  const conditions = station.matchTerms.map(() => "nearest_station LIKE ?");
-  const binds = station.matchTerms.map((term) => `%${term}%`);
-  return {
-    condition: `(${conditions.join(" OR ")})`,
-    binds,
-  };
-}

@@ -1,19 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import { Heart } from "lucide-react";
+import { toggleFavorite, useFavorites } from "@/lib/use-favorites";
 
 type Props = {
   restaurantId: string;
-  initialFavorited: boolean;
-  isLoggedIn: boolean;
   locale: string;
   className?: string;
 };
 
-export default function FavoriteButton({ restaurantId, initialFavorited, isLoggedIn, locale, className }: Props) {
-  const [favorited, setFavorited] = useState(initialFavorited);
-  const [pending, startTransition] = useTransition();
+export default function FavoriteButton({ restaurantId, locale, className }: Props) {
+  const favorited = useFavorites().includes(restaurantId);
 
   const label = favorited
     ? (locale === "zh" ? "取消收藏" : "お気に入り解除")
@@ -22,34 +19,13 @@ export default function FavoriteButton({ restaurantId, initialFavorited, isLogge
   const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
-
-    if (!isLoggedIn) {
-      window.location.href = `/api/auth/signin?callbackUrl=${encodeURIComponent(window.location.pathname)}`;
-      return;
-    }
-
-    const next = !favorited;
-    setFavorited(next);
-
-    startTransition(async () => {
-      try {
-        const res = await fetch("/api/favorites", {
-          method: next ? "POST" : "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ restaurantId }),
-        });
-        if (!res.ok) setFavorited(!next);
-      } catch {
-        setFavorited(!next);
-      }
-    });
+    toggleFavorite(restaurantId);
   };
 
   return (
     <button
       type="button"
       onClick={handleClick}
-      disabled={pending}
       aria-label={label}
       aria-pressed={favorited}
       title={label}

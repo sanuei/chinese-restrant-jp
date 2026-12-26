@@ -173,28 +173,6 @@ export function getRating(restaurant: Pick<RestaurantRow, "trusted_rating" | "ra
   return restaurant.trusted_rating || restaurant.raw_rating || 0;
 }
 
-/**
- * 把 photo_reference 或完整 URL 转成实际用于 <img src> 的地址。
- * - 完整 URL（http 开头）：原样返回
- * - photo_reference：走本站 /api/photo 代理（首次抓取后由 R2 缓存，避免 Google 按次计费）
- */
-export function photoSrc(ref: string, width = 800): string {
-  if (!ref) return "";
-  if (ref.startsWith("http")) return ref;
-  return `/api/photo?ref=${encodeURIComponent(ref)}&w=${width}`;
-}
-
-/**
- * 卡片只显示第一张图，但 photos 列平均 4KB+（约 10 个引用）。
- * 在 SQL 里只取第一个引用，仍然返回 JSON 数组字符串，parsePhotoReferences 照常可用，
- * 能把每次查询传回 Worker 的数据量和 JSON.parse 的 CPU 都降到约十分之一。
- */
-export const FIRST_PHOTO_SQL = `CASE
-    WHEN json_valid(photos) AND json_type(photos) = 'array' AND json_array_length(photos) > 0
-      THEN json_array(json_extract(photos, '$[0]'))
-    ELSE '[]'
-  END AS photos`;
-
 export function parsePhotoReferences(photos: string | null | undefined): string[] {
   if (!photos) return [];
 
@@ -202,8 +180,7 @@ export function parsePhotoReferences(photos: string | null | undefined): string[
     const parsed: unknown = JSON.parse(photos);
     if (!Array.isArray(parsed)) return [];
 
-    // 完整 URL（lh3.googleusercontent.com）直接返回
-    // photo_reference（Ab43m-...）也直接返回，由调用方决定如何拼接
+    // 返回 photo_reference，由 site-data.ts 的 photoSrc 换成图片地址
     return parsed.filter((item): item is string => typeof item === "string");
   } catch {
     return [];
